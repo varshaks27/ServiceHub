@@ -110,15 +110,6 @@ The platform supports three main user roles: **Admin, Service Provider, and Cust
 - Gained practical experience in version control using Git and GitHub.
 - Learned the basics of application deployment using Render.
 
-## Future Enhancements
-
-- **Detailed Business Profiles** — Add comprehensive business descriptions, owner information, experience, contact details, locations, and business images for service providers.
-- **Individual Service Descriptions** — Provide detailed descriptions, pricing, duration, and images for every listed service.
-- **Service-Level Admin Approval** — Introduce separate approval and rejection workflows for individual service listings.
-- **Enhanced Admin Dashboard** — Improve administrative monitoring and management of providers, services, customers, and bookings.
-- **Persistent Cloud Database** — Integrate persistent database storage for reliable production data management.
-- **Notification System** — Add notifications for booking confirmations, updates, and other important activities.
-- **Improved Search & Filtering** — Provide advanced search and filtering options based on service categories, location, and pricing.
 
 ---
 
