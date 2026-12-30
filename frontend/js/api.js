@@ -1,4 +1,8 @@
-const configuredBase = window.SERVICEHUB_API_URL || "http://127.0.0.1:5000/api";
+const localDevelopmentHosts = new Set(["127.0.0.1", "localhost"]);
+const defaultBase = localDevelopmentHosts.has(window.location.hostname)
+  ? "http://127.0.0.1:5000/api"
+  : "/api";
+const configuredBase = window.SERVICEHUB_API_URL || defaultBase;
 const API_BASE = configuredBase.replace(/\/+$/, "");
 
 export class ApiError extends Error {

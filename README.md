@@ -23,7 +23,7 @@ backend/
   app/
     models/       SQLAlchemy models
     routes/       JSON API endpoints
-    services/     Business and authentication logic
+    services/     Business, authentication, and explicit demo seeding logic
   instance/       Local SQLite database (ignored by Git)
   tests/          Backend tests using temporary SQLite databases
   .env.example    Safe local configuration template
@@ -64,12 +64,16 @@ Run these commands from `backend/` with the virtual environment active:
 
 ```powershell
 flask --app run init-db
-flask --app run seed-categories
+flask --app run seed-demo-data
 flask --app run create-admin
 python run.py
 ```
 
-`init-db` creates missing tables; it is not a schema migration tool. The local database defaults to `backend/instance/servicehub.db`. Do not replace or commit an existing database. `seed-categories` is safe to run again. `create-admin` prompts for administrator details and hides the password; public registration cannot create administrator accounts.
+`init-db` creates missing tables; it is not a schema migration tool. The local database defaults to `backend/instance/servicehub.db`. Do not replace or commit an existing database.
+
+`seed-demo-data` is an explicit, repeatable command. It describes the missing data and asks for confirmation before writing. It adds the ten ServiceHub categories, up to four fictional approved providers, and fifteen clearly marked sample listings with illustrative INR prices. It never creates customers, bookings, or reviews, and does not overwrite existing records. If an existing account or listing conflicts with a demo identity, it aborts without applying seed changes. Use `flask --app run seed-demo-data --yes` only when intentionally skipping the prompt. The command is never run automatically at application startup.
+
+`flask --app run seed-categories` remains available to add only missing categories. `create-admin` prompts for administrator details and hides the password; public registration cannot create administrator accounts. Seeded provider accounts use random passwords stored only as hashes; no demo login credentials are provided.
 
 The development API listens at `http://127.0.0.1:5000`. In a second PowerShell window, start the static frontend from the project root:
 
@@ -77,7 +81,7 @@ The development API listens at `http://127.0.0.1:5000`. In a second PowerShell w
 python -m http.server 5500 --directory frontend
 ```
 
-Open `http://127.0.0.1:5500`. The frontend API client defaults to `http://127.0.0.1:5000/api`. The API allows credentials and defaults CORS to the two local frontend origins in `backend/.env.example`.
+Open `http://127.0.0.1:5500`. The frontend API client defaults to `http://127.0.0.1:5000/api`. The API allows credentialed requests from the explicit local Flask origins on port 5000 and Live Server origins on port 5500 in `backend/.env.example`.
 
 ### Tests and syntax checks
 
@@ -114,23 +118,27 @@ Do not use Flask's development server in production. A straightforward deploymen
 gunicorn --workers 1 --bind 0.0.0.0:$PORT run:app
 ```
 
+Render runs with `RENDER=true`; ServiceHub then forces the session cookie's `Secure` flag on. Local HTTP development keeps the configurable `SESSION_COOKIE_SECURE=false` default. Cookies remain host-only; no broad cookie domain is set. The frontend is served by Flask at `/`, and the production API uses the same-origin `/api` path.
+
 Required production configuration:
 
 - `SERVICEHUB_SECRET_KEY`: a unique, random secret of at least 32 characters.
 - `SERVICEHUB_DEBUG=false`: debug is off by default; keep it off in production.
-- `SESSION_COOKIE_SECURE=true`: required for HTTPS.
-- `SERVICEHUB_CORS_ORIGINS`: comma-separated, exact HTTPS origin(s) of the frontend; do not use `*` with credentialed sessions.
-- `SERVICEHUB_DATABASE_URI=sqlite:////var/data/servicehub.db`: point SQLite to a persistent mounted path, not an ephemeral application directory.
+- `SESSION_COOKIE_SECURE=true`: Render forces this on; set it explicitly on other HTTPS hosts.
+- `SERVICEHUB_CORS_ORIGINS`: exact trusted origins. Local Flask and Live Server origins are included in development; Render trusts only its fixed `RENDER_EXTERNAL_URL` by default. Add any custom app domain explicitly. Do not use `*` with credentialed sessions.
+- `SERVICEHUB_DATABASE_URI`: defaults to local SQLite. For SQLite on Render, use `sqlite:////var/data/servicehub.db` and mount a persistent disk at `/var/data`. For PostgreSQL, set this to the database provider's private connection URL in the deployment environment; `postgres://` URLs are normalized to `postgresql://`.
 - `SESSION_COOKIE_SAMESITE=Lax`: works when frontend and API are same-site. Prefer custom frontend/API subdomains under the same site. Cross-site deployments may require `None` and `Secure`, and browser third-party-cookie restrictions can still affect sessions.
 
-The frontend API base URL can be overridden before `js/app.js` loads by adding a configuration script in `frontend/index.html`, for example:
+The frontend uses `/api` when Flask serves it in production. For local Live Server, it keeps using `http://127.0.0.1:5000/api`. An explicit API base URL can still override either default by adding a configuration script in `frontend/index.html` before `js/app.js`, for example:
 
 ```html
 <script>window.SERVICEHUB_API_URL = "https://api.example.com/api";</script>
 <script type="module" src="js/app.js"></script>
 ```
 
-Set that URL to the deployed API and set the API's CORS allowlist to the frontend origin. Initialize a new deployment database once with `flask --app run init-db`, then seed categories and create an administrator. Back up the persistent database. SQLite on a single persistent disk is suited to a small, single-instance deployment; do not horizontally scale multiple app instances against one SQLite file. Move to a managed database before scaling or requiring stronger availability guarantees.
+The API validates `Origin` on state-changing `/api` requests. A missing `Origin` may fall back to a same-origin `Referer`; requests with neither are rejected. Local Live Server origins must remain explicitly trusted. Initialize a new deployment database once with `flask --app run init-db`, then create an administrator. Run `seed-demo-data` only for an intentional showcase/demo deployment; its prices and services are illustrative, not real offers. Back up the persistent database. SQLite on a single persistent disk is suited to a small, single-instance deployment; do not horizontally scale multiple app instances against one SQLite file. Move to a managed database before scaling or requiring stronger availability guarantees.
+
+PostgreSQL connections use the `psycopg2-binary` driver. Keep database URLs containing credentials in the host's environment/secrets settings; never commit them or place real credentials in `.env.example`.
 
 ## Screenshots
 

@@ -3,6 +3,10 @@ import { api, ApiError } from "./api.js";
 const pages = [...document.querySelectorAll("[data-page]")];
 const toast = document.querySelector("#toast");
 const mainNav = document.querySelector(".main-nav");
+const inrFormatter = new Intl.NumberFormat("en-IN", {
+  style: "currency",
+  currency: "INR",
+});
 let currentUser = null;
 let categories = [];
 let currentProvider = null;
@@ -17,6 +21,11 @@ const escapeHtml = (value) =>
     '"': "&quot;",
     "'": "&#39;",
   })[character]);
+
+function formatPrice(value) {
+  const amount = Number(value);
+  return Number.isFinite(amount) ? inrFormatter.format(amount) : "Price unavailable";
+}
 
 function showToast(message, isError = false) {
   toast.textContent = message;
@@ -126,7 +135,7 @@ function serviceCard(service) {
         <span class="provider-rating" aria-label="Provider rating">${escapeHtml(ratingText(service.provider))}</span>
       </div>
       <div class="service-card-footer">
-        <div><span class="service-price">${escapeHtml(service.price)}</span><span class="service-duration"> / service</span></div>
+        <div><span class="service-price">${escapeHtml(formatPrice(service.price))}</span><span class="service-duration"> / service</span></div>
         <a class="text-link" href="#services/${service.id}">View details →</a>
       </div>
     </article>`;
@@ -154,7 +163,7 @@ function bookingMarkup(booking, role = "customer") {
           ? `<button class="button button-primary small-action" data-action="booking-status" data-status="completed" data-id="${booking.id}" type="button">Mark completed</button>`
           : `<span class="field-hint">Available to complete after the scheduled time</span>`
         : "";
-  return `<article class="booking-card"><div class="booking-main"><span class="category-pill">${escapeHtml(booking.service.category)}</span><h3>${serviceTitle}</h3><p>${escapeHtml(booking.provider.business_name)} · ${date.toLocaleString()}</p>${booking.customer_notes ? `<p class="booking-notes">${escapeHtml(booking.customer_notes)}</p>` : ""}</div><div class="booking-side">${statusPill(booking.status)}<strong>${escapeHtml(booking.total_price)}</strong><div class="button-row">${actions}</div></div></article>`;
+  return `<article class="booking-card"><div class="booking-main"><span class="category-pill">${escapeHtml(booking.service.category)}</span><h3>${serviceTitle}</h3><p>${escapeHtml(booking.provider.business_name)} · ${date.toLocaleString()}</p>${booking.customer_notes ? `<p class="booking-notes">${escapeHtml(booking.customer_notes)}</p>` : ""}</div><div class="booking-side">${statusPill(booking.status)}<strong>${escapeHtml(formatPrice(booking.total_price))}</strong><div class="button-row">${actions}</div></div></article>`;
 }
 
 async function renderServices() {
@@ -197,7 +206,7 @@ async function renderServices() {
   function renderHomeCategories() {
     const icons = ["⌂", "⚡", "◉", "✦", "▤", "⌁", "❄", "✚"];
     document.querySelector("#homeCategories").innerHTML = categories.length
-      ? categories.slice(0, 8).map((category, index) =>
+      ? categories.map((category, index) =>
         `<button class="category-card" type="button" data-home-category="${category.id}"><span>${icons[index % icons.length]}</span><strong>${escapeHtml(category.name)}</strong></button>`
       ).join("")
       : `<div class="home-empty"><span aria-hidden="true">✦</span><strong>Service categories are being prepared</strong><p>Browse the directory again soon for new local specialties.</p></div>`;
@@ -239,7 +248,7 @@ async function renderServiceDetails(serviceId) {
       </article>
       <aside class="detail-side-card">
         <p class="eyebrow">Service details</p>
-        <p class="detail-price">${escapeHtml(service.price)}</p>
+        <p class="detail-price">${escapeHtml(formatPrice(service.price))}</p>
         <div class="detail-meta">
           <span>Duration: ${Number(service.duration_minutes)} minutes</span>
           <span>Category: ${escapeHtml(service.category.name)}</span>
@@ -351,7 +360,7 @@ function renderProviderServiceList() {
       <div>
         <span class="category-pill">${escapeHtml(service.category.name)}</span>
         <h3>${escapeHtml(service.title)}</h3>
-        <p>${escapeHtml(service.price)} per service · ${Number(service.duration_minutes)} minutes</p>
+        <p>${escapeHtml(formatPrice(service.price))} per service · ${Number(service.duration_minutes)} minutes</p>
       </div>
       <div class="manage-item-actions">
         <span class="status-pill ${service.is_available ? "is-published" : "is-draft"}">${service.is_available ? "Published" : "Draft"}</span>
@@ -446,8 +455,8 @@ async function renderNewBooking(serviceId) {
   date.setMinutes(date.getMinutes() - date.getTimezoneOffset());
   const minimum = date.toISOString().slice(0, 16);
   dynamicShell("Booking request", "Choose a time that works", `Request ${service.title} from ${service.provider.business_name}.`,
-    `<div class="detail-layout"><article class="detail-card"><span class="category-pill">${escapeHtml(service.category.name)}</span><h2>${escapeHtml(service.title)}</h2><p class="detail-description">${escapeHtml(service.description)}</p><p class="detail-price">${escapeHtml(service.price)}</p><p class="muted">${Number(service.duration_minutes)} minutes · Provider ${escapeHtml(ratingText(service.provider))}</p><a class="text-link" href="#providers/${service.provider.id}">View provider profile →</a></article>
-      <form class="form-card form-stack" data-dynamic-form="booking" data-service-id="${service.id}"><label>Date and time<input name="scheduled_at" type="datetime-local" min="${minimum}" required></label><label>Notes for your provider<textarea name="customer_notes" maxlength="5000" rows="5" placeholder="Share access details or what you need help with"></textarea></label><p class="field-hint">The displayed price is stored with your booking request.</p><div class="form-message" data-form-message hidden></div><button class="button button-primary" type="submit">Send booking request · ${escapeHtml(service.price)}</button></form>
+    `<div class="detail-layout"><article class="detail-card"><span class="category-pill">${escapeHtml(service.category.name)}</span><h2>${escapeHtml(service.title)}</h2><p class="detail-description">${escapeHtml(service.description)}</p><p class="detail-price">${escapeHtml(formatPrice(service.price))}</p><p class="muted">${Number(service.duration_minutes)} minutes · Provider ${escapeHtml(ratingText(service.provider))}</p><a class="text-link" href="#providers/${service.provider.id}">View provider profile →</a></article>
+      <form class="form-card form-stack" data-dynamic-form="booking" data-service-id="${service.id}"><label>Date and time<input name="scheduled_at" type="datetime-local" min="${minimum}" required></label><label>Notes for your provider<textarea name="customer_notes" maxlength="5000" rows="5" placeholder="Share access details or what you need help with"></textarea></label><p class="field-hint">The displayed price is stored with your booking request.</p><div class="form-message" data-form-message hidden></div><button class="button button-primary" type="submit">Send booking request · ${escapeHtml(formatPrice(service.price))}</button></form>
      </div>`);
 }
 
@@ -503,7 +512,7 @@ async function renderAdmin(route) {
   }
   if (subroute === "services") {
     const response = await api("/admin/services");
-    dynamicShell("Administration", label, "Control publication of service listings.", `${nav}<div class="manage-list">${response.data.services.map((item) => `<article class="manage-item"><div><span class="category-pill">${escapeHtml(item.category.name)}</span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.provider.business_name)} · ${escapeHtml(item.price)}</p></div><div class="manage-item-actions">${statusPill(item.is_available ? "published" : "draft")}<button class="button button-quiet small-action" data-action="service-visibility" data-id="${item.id}" data-visible="${!item.is_available}" type="button">${item.is_available ? "Unpublish" : "Publish"}</button></div></article>`).join("") || `<div class="empty-state"><h3>No services yet</h3></div>`}</div>`);
+    dynamicShell("Administration", label, "Control publication of service listings.", `${nav}<div class="manage-list">${response.data.services.map((item) => `<article class="manage-item"><div><span class="category-pill">${escapeHtml(item.category.name)}</span><h3>${escapeHtml(item.title)}</h3><p>${escapeHtml(item.provider.business_name)} · ${escapeHtml(formatPrice(item.price))}</p></div><div class="manage-item-actions">${statusPill(item.is_available ? "published" : "draft")}<button class="button button-quiet small-action" data-action="service-visibility" data-id="${item.id}" data-visible="${!item.is_available}" type="button">${item.is_available ? "Unpublish" : "Publish"}</button></div></article>`).join("") || `<div class="empty-state"><h3>No services yet</h3></div>`}</div>`);
     return;
   }
   if (subroute === "categories") {
@@ -590,7 +599,7 @@ async function renderRoute() {
 
   const requiredRole = page.startsWith("customer-")
     ? "customer"
-    : page.startsWith("provider-")
+    : ["provider-dashboard", "provider-manage"].includes(page)
       ? "provider"
       : route.startsWith("book/") || route.startsWith("customer/")
         ? "customer"

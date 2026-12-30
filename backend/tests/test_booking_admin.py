@@ -21,8 +21,8 @@ class BookingAndAdminTests(unittest.TestCase):
             "CORS_ORIGINS": ("http://localhost:5500",),
             "SESSION_COOKIE_SECURE": False,
         })
-        self.client = self.app.test_client()
-        self.other_client = self.app.test_client()
+        self.client = self.create_test_client()
+        self.other_client = self.create_test_client()
         with self.app.app_context():
             db.create_all()
             self.category = ServiceCategory(name="Electrical", description="Repairs.")
@@ -37,7 +37,7 @@ class BookingAndAdminTests(unittest.TestCase):
             provider.approval_status = "approved"
             db.session.commit()
             self.provider_id = provider.id
-        self.provider_client = self.app.test_client()
+        self.provider_client = self.create_test_client()
         self.provider_client.post(
             "/api/auth/login",
             json={"email": "provider@example.test", "password": "Secure-test-password-2"},
@@ -74,6 +74,11 @@ class BookingAndAdminTests(unittest.TestCase):
         })
         self.assertEqual(response.status_code, 201)
 
+    def create_test_client(self):
+        client = self.app.test_client()
+        client.environ_base["HTTP_ORIGIN"] = "http://localhost:5500"
+        return client
+
     def register_provider(self):
         response = self.client.post("/api/auth/register/provider", json={
             "full_name": "Test Provider",
@@ -104,7 +109,7 @@ class BookingAndAdminTests(unittest.TestCase):
         return (client or self.client).post("/api/customer/bookings", json=payload)
 
     def test_booking_creation_ownership_transitions_and_cancellation(self):
-        self.assertEqual(self.app.test_client().post("/api/customer/bookings", json={}).status_code, 401)
+        self.assertEqual(self.create_test_client().post("/api/customer/bookings", json={}).status_code, 401)
         created = self.create_booking()
         self.assertEqual(created.status_code, 201)
         booking = created.get_json()["data"]["booking"]
@@ -230,7 +235,7 @@ class BookingAndAdminTests(unittest.TestCase):
                 "password": "Secure-admin-password-1",
             })
             admin_id = admin.id
-        admin_client = self.app.test_client()
+        admin_client = self.create_test_client()
         self.login(admin_client, "admin@example.test", "Secure-admin-password-1")
         self.assertEqual(admin_client.get("/api/admin/dashboard").status_code, 200)
         self.assertEqual(
@@ -283,7 +288,7 @@ class BookingAndAdminTests(unittest.TestCase):
             customer_id = db.session.scalar(
                 select(User.id).where(User.email == "other@example.test")
             )
-        admin_client = self.app.test_client()
+        admin_client = self.create_test_client()
         self.login(admin_client, "moderator@example.test", "Secure-admin-password-1")
         removed = admin_client.delete(f"/api/admin/reviews/{review_id}")
         self.assertEqual(removed.status_code, 200)

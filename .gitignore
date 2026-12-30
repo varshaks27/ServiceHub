@@ -26,6 +26,7 @@ coverage/
 backend/instance/
 
 # Logs, temporary files, and editor/OS artifacts
+.vscode/
 *.log
 logs/
 *.tmp

@@ -6,14 +6,16 @@ from app.models import ServiceCategory
 from .auth_service import InputValidationError
 
 DEFAULT_CATEGORIES = (
-    ("Electrical", "Electrical repairs, installations, and maintenance."),
-    ("Plumbing", "Plumbing repairs, installations, and maintenance."),
-    ("Cleaning", "Residential cleaning and housekeeping services."),
-    ("Painting", "Interior and exterior painting services."),
-    ("Appliance Repair", "Repair and maintenance for home appliances."),
-    ("Carpentry", "Carpentry, furniture, and woodwork services."),
-    ("AC Repair", "Air conditioning repair and maintenance."),
-    ("Home Maintenance", "General home maintenance and handyman services."),
+    ("Electrical Services", "Electrical inspections, repairs, installations, and safety checks."),
+    ("Plumbing", "Tap, pipe, drainage, bathroom, and fixture repairs or installations."),
+    ("Home Cleaning", "Regular, deep, kitchen, and move-in home cleaning."),
+    ("AC Repair and Maintenance", "Air conditioner servicing, installation, and troubleshooting."),
+    ("Painting", "Interior wall painting, touch-ups, and related preparation."),
+    ("Carpentry", "Furniture repair, fittings, and small home woodwork projects."),
+    ("Appliance Repair", "Diagnosis and repair for common household appliances."),
+    ("Pest Control", "Household pest inspection and treatment services."),
+    ("Gardening and Landscaping", "Garden maintenance, pruning, and small landscaping work."),
+    ("Home Renovation", "Small renovation planning, repair, and improvement services."),
 )
 
 

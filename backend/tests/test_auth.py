@@ -34,6 +34,7 @@ class AuthenticationTests(unittest.TestCase):
             }
         )
         self.client = self.app.test_client()
+        self.client.environ_base["HTTP_ORIGIN"] = "http://localhost:5500"
 
         def customer_only():
             return {"status": "success"}, 200
@@ -379,11 +380,11 @@ class AuthenticationTests(unittest.TestCase):
         with self.app.app_context():
             self.assertEqual(
                 db.session.scalar(select(db.func.count(ServiceCategory.id))),
-                8,
+                10,
             )
         response = self.client.get("/api/categories")
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(len(response.get_json()["data"]["categories"]), 8)
+        self.assertEqual(len(response.get_json()["data"]["categories"]), 10)
 
     def test_service_booking_review_relationships_and_price_constraint(self):
         self.create_tables()
