@@ -1,0 +1,45 @@
+# Python environments and generated files
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.tox/
+.coverage
+coverage.xml
+coverage/
+
+# Local configuration and secrets
+.env
+.env.*
+!**/.env.example
+
+# Local databases and database sidecar files
+*.db
+*.db-*
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+backend/instance/
+
+# Logs, temporary files, and editor/OS artifacts
+*.log
+logs/
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+*.swp
+*.swo
+tmp/
+temp/
+.cache/
+.DS_Store
+Thumbs.db
+
+# Frontend dependencies if added locally
+node_modules/
