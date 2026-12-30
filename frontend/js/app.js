@@ -1,4 +1,5 @@
 import { api, ApiError } from "./api.js";
+import { startWithPublicRoute } from "./startup.mjs";
 
 const pages = [...document.querySelectorAll("[data-page]")];
 const toast = document.querySelector("#toast");
@@ -12,6 +13,10 @@ let categories = [];
 let currentProvider = null;
 let providerServices = [];
 let toastTimer = null;
+let authStatusResolved = false;
+let authStatusError = null;
+let authDependentRoutePending = false;
+let authRequestVersion = 0;
 
 const escapeHtml = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (character) => ({
@@ -102,14 +107,71 @@ function categoryOptions(selected = "") {
   )).join("");
 }
 
+function catalogErrorMessage(error, resource) {
+  if (error instanceof ApiError && error.status === 0) {
+    return `Could not reach ${resource.toLowerCase()} right now. Please check your connection and retry.`;
+  }
+  if (error instanceof ApiError && error.status >= 500) {
+    return `${resource} are temporarily unavailable. Please try again.`;
+  }
+  return error.message;
+}
+
 async function loadCategories() {
-  const result = await api("/categories");
-  categories = result.data.categories;
-  const filter = document.querySelector("#categoryFilter");
-  const currentFilter = filter.value;
-  filter.innerHTML = `<option value="">All categories</option>${categoryOptions(currentFilter)}`;
-  const providerSelect = document.querySelector("#providerCategorySelect");
-  providerSelect.innerHTML = `<option value="">Choose a category</option>${categoryOptions(providerSelect.value)}`;
+  try {
+    const result = await api("/categories");
+    categories = result.data.categories;
+    const filter = document.querySelector("#categoryFilter");
+    const currentFilter = filter.value;
+    filter.innerHTML = `<option value="">All categories</option>${categoryOptions(currentFilter)}`;
+    const providerSelect = document.querySelector("#providerCategorySelect");
+    providerSelect.innerHTML = `<option value="">Choose a category</option>${categoryOptions(providerSelect.value)}`;
+    renderHomeCategories();
+  } catch (error) {
+    renderHomeCategories({ error });
+    throw error;
+  }
+}
+
+function renderHomeCategories({ error = null, loading = false } = {}) {
+  const container = document.querySelector("#homeCategories");
+  if (error) {
+    container.innerHTML = `
+      <div class="home-empty">
+        <span aria-hidden="true">!</span>
+        <strong>Categories could not be loaded</strong>
+        <p>${escapeHtml(catalogErrorMessage(error, "Categories"))}</p>
+        <button class="button button-quiet small-action" type="button" data-retry-categories>Retry categories</button>
+      </div>`;
+  } else if (loading) {
+    container.innerHTML = `<div class="home-empty"><span aria-hidden="true">⌂</span><strong>Loading categories...</strong></div>`;
+  } else {
+    const icons = ["⌂", "⚡", "◉", "✦", "▤", "⌁", "❄", "✚"];
+    container.innerHTML = categories.length
+      ? categories.map((category, index) =>
+        `<button class="category-card" type="button" data-home-category="${category.id}"><span>${icons[index % icons.length]}</span><strong>${escapeHtml(category.name)}</strong></button>`
+      ).join("")
+      : `<div class="home-empty"><span aria-hidden="true">✦</span><strong>Service categories are being prepared</strong><p>Browse the directory again soon for new local specialties.</p></div>`;
+  }
+}
+
+function renderFeaturedServices(services = [], error = null, loading = false) {
+  const container = document.querySelector("#featuredServices");
+  if (error) {
+    container.innerHTML = `
+      <div class="home-empty">
+        <span aria-hidden="true">!</span>
+        <strong>Featured services could not be loaded</strong>
+        <p>${escapeHtml(catalogErrorMessage(error, "Services"))}</p>
+        <button class="button button-quiet small-action" type="button" data-retry-services>Retry services</button>
+      </div>`;
+  } else if (loading) {
+    container.innerHTML = `<div class="home-empty"><span aria-hidden="true">⌂</span><strong>Loading featured services...</strong></div>`;
+  } else {
+    container.innerHTML = services.length
+      ? services.slice(0, 3).map(serviceCard).join("")
+      : `<div class="home-empty"><span aria-hidden="true">⌂</span><strong>Featured services will appear here</strong><p>New approved listings show up as local providers join ServiceHub.</p></div>`;
+  }
 }
 
 function ratingText(provider) {
@@ -181,6 +243,9 @@ async function renderServices() {
   const params = new URLSearchParams();
   if (search) params.set("q", search);
   if (categoryId) params.set("category_id", categoryId);
+  if (!search && !categoryId) {
+    renderFeaturedServices([], null, true);
+  }
 
   try {
     const response = await api(`/services${params.size ? `?${params}` : ""}`);
@@ -189,27 +254,21 @@ async function renderServices() {
       `${services.length} ${services.length === 1 ? "service" : "services"} found`;
     results.innerHTML = services.map(serviceCard).join("");
     empty.hidden = services.length !== 0;
-    renderHomeCategories();
     if (!search && !categoryId) {
-      document.querySelector("#featuredServices").innerHTML = services.length
-        ? services.slice(0, 3).map(serviceCard).join("")
-        : `<div class="home-empty"><span aria-hidden="true">⌂</span><strong>Featured services will appear here</strong><p>New approved listings show up as local providers join ServiceHub.</p></div>`;
+      renderFeaturedServices(services);
       await renderHomeReviews();
     }
   } catch (error) {
-    errorBox.textContent = error.message;
+    document.querySelector("#serviceCount").textContent = "";
+    errorBox.innerHTML = `
+      <span>${escapeHtml(catalogErrorMessage(error, "Services"))}</span>
+      <button class="button button-quiet small-action" type="button" data-retry-services>Retry services</button>`;
     errorBox.hidden = false;
+    if (!search && !categoryId) {
+      renderFeaturedServices([], error);
+    }
   } finally {
     loading.hidden = true;
-  }
-
-  function renderHomeCategories() {
-    const icons = ["⌂", "⚡", "◉", "✦", "▤", "⌁", "❄", "✚"];
-    document.querySelector("#homeCategories").innerHTML = categories.length
-      ? categories.map((category, index) =>
-        `<button class="category-card" type="button" data-home-category="${category.id}"><span>${icons[index % icons.length]}</span><strong>${escapeHtml(category.name)}</strong></button>`
-      ).join("")
-      : `<div class="home-empty"><span aria-hidden="true">✦</span><strong>Service categories are being prepared</strong><p>Browse the directory again soon for new local specialties.</p></div>`;
   }
 
   async function renderHomeReviews() {
@@ -564,6 +623,7 @@ function redirectForRole(user) {
 async function renderRoute() {
   const routeWithParams = decodeURIComponent(window.location.hash.replace(/^#\/?/, "")) || "services";
   const route = routeWithParams.split("?")[0];
+  authDependentRoutePending = false;
   const pieces = route.split("/");
   const isDynamic = route.startsWith("book/")
     || route === "customer/bookings"
@@ -596,6 +656,9 @@ async function renderRoute() {
     redirectForRole(currentUser);
     return;
   }
+  if (page === "auth" && !authStatusResolved) {
+    authDependentRoutePending = true;
+  }
 
   const requiredRole = page.startsWith("customer-")
     ? "customer"
@@ -609,8 +672,19 @@ async function renderRoute() {
             ? "admin"
             : null;
   if (requiredRole && !currentUser) {
+    if (!authStatusResolved) {
+      authDependentRoutePending = true;
+      activatePage("dynamic");
+      dynamicShell(
+        "Your account",
+        "Checking your sign-in status",
+        "Your dashboard will open when the session check finishes.",
+        `<p class="state-message" role="status">Checking your session...</p>`,
+      );
+      return;
+    }
     if (route.startsWith("book/")) window.sessionStorage.setItem("servicehub-after-login", routeWithParams);
-    showToast("Sign in to open your dashboard.", true);
+    if (!authStatusError) showToast("Sign in to open your dashboard.", true);
     go("auth");
     return;
   }
@@ -693,6 +767,10 @@ async function submitLogin(event) {
         password: form.elements.password.value,
       },
     });
+    authRequestVersion += 1;
+    authStatusResolved = true;
+    authStatusError = null;
+    authDependentRoutePending = false;
     currentUser = response.data.user;
     updateHeader();
     showToast("Signed in successfully.");
@@ -814,10 +892,15 @@ async function logout() {
     await api("/auth/logout", { method: "POST", body: {} });
   } catch (error) {
     showToast(error.message, true);
+    return;
   }
   currentUser = null;
   currentProvider = null;
   providerServices = [];
+  authRequestVersion += 1;
+  authStatusResolved = true;
+  authStatusError = null;
+  authDependentRoutePending = false;
   updateHeader();
   showToast("You have been signed out.");
   go("services");
@@ -877,11 +960,29 @@ document.querySelector("#providerServicesList").addEventListener("click", async 
 });
 
 document.querySelector("#homeCategories").addEventListener("click", (event) => {
+  const retryButton = event.target.closest("[data-retry-categories]");
+  if (retryButton) {
+    renderHomeCategories({ loading: true });
+    loadCategories().catch((error) =>
+      showToast(catalogErrorMessage(error, "Categories"), true),
+    );
+    return;
+  }
   const button = event.target.closest("[data-home-category]");
   if (!button) return;
   document.querySelector("#categoryFilter").value = button.dataset.homeCategory;
   document.querySelector("#serviceDirectory").scrollIntoView({ behavior: "smooth" });
   renderServices();
+});
+document.querySelector("#servicesError").addEventListener("click", (event) => {
+  if (event.target.closest("[data-retry-services]")) {
+    renderServices();
+  }
+});
+document.querySelector("#featuredServices").addEventListener("click", (event) => {
+  if (event.target.closest("[data-retry-services]")) {
+    renderServices();
+  }
 });
 
 document.querySelector("#dynamicPageContent").addEventListener("change", (event) => {
@@ -1014,28 +1115,51 @@ document.querySelector("#themeToggle").addEventListener("click", () => {
 
 window.addEventListener("hashchange", renderRoute);
 
-async function initialize() {
+function initialize() {
   document.documentElement.dataset.theme = window.localStorage.getItem("servicehub-theme") || "light";
   updateHeader();
   syncRegistrationRole();
-  try {
-    const response = await api("/auth/me");
-    currentUser = response.data.user;
-  } catch (error) {
-    if (!(error instanceof ApiError) || error.status !== 401) {
-      showToast(error.message, true);
-    }
-  }
-  updateHeader();
-  try {
-    await loadCategories();
-  } catch (error) {
-    showToast(error.message, true);
-  }
+  renderHomeCategories({ loading: true });
+  renderFeaturedServices([], null, true);
+  document.querySelector("#servicesLoading").hidden = false;
   if (!window.location.hash) {
-    window.location.hash = "#services";
-  } else {
-    renderRoute();
+    window.history.replaceState(window.history.state, "", "#services");
+  }
+  const requestVersion = authRequestVersion;
+  startWithPublicRoute({
+    renderRoute: () => void renderRoute(),
+    authenticate: () => api("/auth/me"),
+    onAuthenticated: (response) => {
+      if (requestVersion !== authRequestVersion) return;
+      currentUser = response.data.user;
+      authStatusError = null;
+      finishAuthenticationCheck(requestVersion);
+    },
+    onAuthenticationError: (error) => {
+      if (requestVersion !== authRequestVersion) return;
+      currentUser = null;
+      authStatusError = error instanceof ApiError && error.status !== 401 ? error : null;
+      if (authStatusError) {
+        showToast(
+          "Could not verify your sign-in status. Public pages remain available; please try signing in again.",
+          true,
+        );
+      }
+      finishAuthenticationCheck(requestVersion);
+    },
+  });
+  loadCategories().catch((error) => {
+    showToast(catalogErrorMessage(error, "Categories"), true);
+  });
+}
+
+function finishAuthenticationCheck(requestVersion) {
+  if (requestVersion !== authRequestVersion) return;
+  authStatusResolved = true;
+  updateHeader();
+  if (authDependentRoutePending) {
+    authDependentRoutePending = false;
+    void renderRoute();
   }
 }
 

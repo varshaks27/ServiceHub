@@ -49,6 +49,7 @@ class SingleOriginDeploymentTests(unittest.TestCase):
             ("/css/style.css", "text/css"),
             ("/js/api.js", "javascript"),
             ("/js/app.js", "javascript"),
+            ("/js/startup.mjs", "javascript"),
         ):
             with self.subTest(path=path):
                 response = self.client.get(path)

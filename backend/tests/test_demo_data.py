@@ -4,9 +4,9 @@ from datetime import datetime, timezone
 from decimal import Decimal
 from pathlib import Path
 
-from sqlalchemy import func, select
+from sqlalchemy import func, inspect, select
 
-from app import create_app, db
+from app import create_app, db, initialize_database
 from app.models import (
     Booking,
     Review,
@@ -47,6 +47,117 @@ class DemoDataTests(unittest.TestCase):
     def _count(self, model):
         with self.app.app_context():
             return db.session.scalar(select(func.count(model.id)))
+
+    def test_startup_creates_tables_and_seeds_idempotently(self):
+        database_path = Path(self.temp_dir.name) / "servicehub-startup-test.db"
+        startup_app = create_app(
+            {
+                "TESTING": True,
+                "SECRET_KEY": "test-only-secret-key-with-at-least-32-characters",
+                "SQLALCHEMY_DATABASE_URI": f"sqlite:///{database_path.as_posix()}",
+                "CORS_ORIGINS": ("http://localhost:5500",),
+                "SESSION_COOKIE_SECURE": False,
+            }
+        )
+        try:
+            first = initialize_database(startup_app)
+            self.assertEqual(
+                first,
+                {
+                    "categories_added": 10,
+                    "providers_added": 4,
+                    "services_added": 15,
+                },
+            )
+            with startup_app.app_context():
+                self.assertEqual(
+                    set(inspect(db.engine).get_table_names()),
+                    {
+                        "users",
+                        "service_providers",
+                        "service_categories",
+                        "services",
+                        "bookings",
+                        "reviews",
+                    },
+                )
+
+            second = initialize_database(startup_app)
+            self.assertEqual(
+                second,
+                {
+                    "categories_added": 0,
+                    "providers_added": 0,
+                    "services_added": 0,
+                },
+            )
+            with startup_app.app_context():
+                self.assertEqual(
+                    db.session.scalar(select(func.count(ServiceCategory.id))),
+                    10,
+                )
+                self.assertEqual(
+                    db.session.scalar(select(func.count(ServiceProvider.id))),
+                    4,
+                )
+                self.assertEqual(
+                    db.session.scalar(select(func.count(Service.id))),
+                    15,
+                )
+        finally:
+            with startup_app.app_context():
+                db.session.remove()
+                db.engine.dispose()
+
+    def test_startup_conflict_preserves_existing_data_and_keeps_app_available(self):
+        database_path = Path(self.temp_dir.name) / "servicehub-conflict-startup.db"
+        startup_app = create_app(
+            {
+                "TESTING": True,
+                "SECRET_KEY": "test-only-secret-key-with-at-least-32-characters",
+                "SQLALCHEMY_DATABASE_URI": f"sqlite:///{database_path.as_posix()}",
+                "CORS_ORIGINS": ("http://localhost:5500",),
+                "SESSION_COOKIE_SECURE": False,
+            }
+        )
+        try:
+            with startup_app.app_context():
+                db.create_all()
+                conflicting_user = User(
+                    full_name="Existing Customer",
+                    email=DEMO_PROVIDERS[0]["email"],
+                    phone="555-0101",
+                    address="Keep this existing address.",
+                    role="customer",
+                )
+                conflicting_user.set_password("Existing-test-password-4")
+                db.session.add(conflicting_user)
+                db.session.commit()
+                existing_user_id = conflicting_user.id
+                existing_hash = conflicting_user.password_hash
+
+            result = initialize_database(startup_app)
+            self.assertIsNone(result)
+            self.assertEqual(
+                startup_app.test_client().get("/api/categories").status_code,
+                200,
+            )
+            with startup_app.app_context():
+                existing_user = db.session.get(User, existing_user_id)
+                self.assertEqual(existing_user.address, "Keep this existing address.")
+                self.assertEqual(existing_user.password_hash, existing_hash)
+                self.assertEqual(
+                    db.session.scalar(select(func.count(ServiceCategory.id))),
+                    0,
+                )
+                self.assertEqual(
+                    db.session.scalar(select(func.count(ServiceProvider.id))),
+                    0,
+                )
+        finally:
+            with startup_app.app_context():
+                db.session.remove()
+                db.engine.dispose()
 
     def test_seed_confirmation_is_idempotent_and_populates_public_catalog(self):
         cancelled = self.runner.invoke(

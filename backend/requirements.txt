@@ -1,7 +1,5 @@
 Flask
 Flask-CORS
 Flask-SQLAlchemy
-psycopg2-binary
 python-dotenv
 gunicorn; sys_platform != "win32"
-psycopg[binary]

@@ -1,7 +1,5 @@
 import unittest
 
-from sqlalchemy.engine import make_url
-
 from config import (
     _configured_cors_origins,
     _session_cookie_secure,
@@ -14,43 +12,24 @@ class DatabaseUriConfigurationTests(unittest.TestCase):
         self.assertEqual(normalize_database_uri(None), "sqlite:///servicehub.db")
         self.assertEqual(normalize_database_uri("   "), "sqlite:///servicehub.db")
 
-    def test_render_requires_a_database_uri(self):
-        for uri in (None, "   "):
-            with self.subTest(uri=uri):
-                with self.assertRaisesRegex(
-                    RuntimeError,
-                    "SERVICEHUB_DATABASE_URI must be configured on Render",
-                ):
-                    normalize_database_uri(uri, is_render=True)
+    def test_sqlite_uri_is_accepted_for_render(self):
+        uri = "sqlite:///servicehub.db"
+        self.assertEqual(normalize_database_uri(uri), uri)
 
-    def test_render_rejects_sqlite_without_exposing_the_uri(self):
-        uri = "sqlite://user:private-password@/servicehub.db"
+    def test_non_sqlite_uri_is_rejected_without_exposing_it(self):
+        uri = "postgresql://user:private-password@db.example.test/servicehub"
 
         with self.assertRaisesRegex(
             RuntimeError,
-            "Render requires a non-SQLite SERVICEHUB_DATABASE_URI",
+            "Only SQLite database URLs are supported",
         ) as error:
-            normalize_database_uri(uri, is_render=True)
+            normalize_database_uri(uri)
 
         self.assertNotIn("private-password", str(error.exception))
         self.assertNotIn(uri, str(error.exception))
 
     def test_custom_sqlite_uri_is_preserved(self):
         uri = "sqlite:////var/data/servicehub.db"
-        self.assertEqual(normalize_database_uri(uri), uri)
-
-    def test_render_postgres_scheme_is_normalized_for_psycopg2(self):
-        uri = "postgres://demo:placeholder@db.example.test:5432/servicehub"
-        normalized = normalize_database_uri(uri, is_render=True)
-
-        self.assertEqual(
-            normalized,
-            "postgresql://demo:placeholder@db.example.test:5432/servicehub",
-        )
-        self.assertEqual(make_url(normalized).drivername, "postgresql")
-
-    def test_postgresql_scheme_is_preserved(self):
-        uri = "postgresql://demo:placeholder@db.example.test:5432/servicehub"
         self.assertEqual(normalize_database_uri(uri), uri)
 
     def test_render_forces_secure_session_cookie_without_changing_local_default(self):

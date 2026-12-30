@@ -315,3 +315,28 @@ def create_app(config_overrides: Mapping[str, Any] | None = None) -> Flask:
         click.echo(f"Admin account created for {user.email}.")
 
     return app
+
+
+def initialize_database(app: Flask) -> dict[str, int] | None:
+    from .services.demo_data_service import (
+        DemoDataConflictError,
+        seed_demo_data,
+    )
+
+    with app.app_context():
+        try:
+            db.create_all()
+            return seed_demo_data()
+        except DemoDataConflictError as error:
+            app.logger.warning(
+                "Automatic demo-data seeding was skipped: %s",
+                error,
+            )
+            return None
+        except SQLAlchemyError as error:
+            db.session.rollback()
+            app.logger.error(
+                "Automatic SQLite initialization failed (%s).",
+                type(error).__name__,
+            )
+            raise
