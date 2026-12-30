@@ -14,13 +14,34 @@ class DatabaseUriConfigurationTests(unittest.TestCase):
         self.assertEqual(normalize_database_uri(None), "sqlite:///servicehub.db")
         self.assertEqual(normalize_database_uri("   "), "sqlite:///servicehub.db")
 
+    def test_render_requires_a_database_uri(self):
+        for uri in (None, "   "):
+            with self.subTest(uri=uri):
+                with self.assertRaisesRegex(
+                    RuntimeError,
+                    "SERVICEHUB_DATABASE_URI must be configured on Render",
+                ):
+                    normalize_database_uri(uri, is_render=True)
+
+    def test_render_rejects_sqlite_without_exposing_the_uri(self):
+        uri = "sqlite://user:private-password@/servicehub.db"
+
+        with self.assertRaisesRegex(
+            RuntimeError,
+            "Render requires a non-SQLite SERVICEHUB_DATABASE_URI",
+        ) as error:
+            normalize_database_uri(uri, is_render=True)
+
+        self.assertNotIn("private-password", str(error.exception))
+        self.assertNotIn(uri, str(error.exception))
+
     def test_custom_sqlite_uri_is_preserved(self):
         uri = "sqlite:////var/data/servicehub.db"
         self.assertEqual(normalize_database_uri(uri), uri)
 
     def test_render_postgres_scheme_is_normalized_for_psycopg2(self):
         uri = "postgres://demo:placeholder@db.example.test:5432/servicehub"
-        normalized = normalize_database_uri(uri)
+        normalized = normalize_database_uri(uri, is_render=True)
 
         self.assertEqual(
             normalized,

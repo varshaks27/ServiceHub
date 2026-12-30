@@ -7,10 +7,18 @@ from dotenv import load_dotenv
 load_dotenv(Path(__file__).resolve().parent / ".env")
 
 
-def normalize_database_uri(uri: str | None) -> str:
+def normalize_database_uri(uri: str | None, *, is_render: bool = False) -> str:
     normalized = (uri or "").strip()
     if not normalized:
+        if is_render:
+            raise RuntimeError(
+                "SERVICEHUB_DATABASE_URI must be configured on Render."
+            )
         return "sqlite:///servicehub.db"
+    if is_render and normalized.lower().startswith("sqlite:"):
+        raise RuntimeError(
+            "Render requires a non-SQLite SERVICEHUB_DATABASE_URI."
+        )
     if normalized.startswith("postgres://"):
         return "postgresql://" + normalized[len("postgres://"):]
     return normalized
@@ -75,7 +83,8 @@ DEBUG = os.getenv("SERVICEHUB_DEBUG", "false").strip().lower() in {
 TESTING = False
 MAX_CONTENT_LENGTH = 16 * 1024
 SQLALCHEMY_DATABASE_URI = normalize_database_uri(
-    os.getenv("SERVICEHUB_DATABASE_URI")
+    os.getenv("SERVICEHUB_DATABASE_URI"),
+    is_render=RENDER,
 )
 SQLALCHEMY_TRACK_MODIFICATIONS = False
 SESSION_COOKIE_HTTPONLY = True
